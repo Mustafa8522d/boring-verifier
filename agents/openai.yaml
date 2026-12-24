@@ -1,0 +1,4 @@
+interface:
+  display_name: "Boring Verifier"
+  short_description: "Verify completion claims against independent evidence"
+  default_prompt: "Use $boring-verifier to check the previous agent's claims against the original task and actual outputs. Give one verdict and evidence per claim."
