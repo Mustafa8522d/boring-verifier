@@ -16,7 +16,7 @@ The verifier caught a gap in the claim “all tests passed.” The skips were ex
 
 [Download the ZIP](https://github.com/Mustafa8522d/boring-verifier/archive/refs/heads/main.zip), extract it and rename the folder to `boring-verifier` and move it to a skills directory from the table below. Or clone it directly into your project's skills directory.
 
-**Codex**
+**Codex and Google Antigravity** · One shared project installation
 
 ```sh
 git clone https://github.com/Mustafa8522d/boring-verifier.git .agents/skills/boring-verifier
@@ -28,10 +28,18 @@ git clone https://github.com/Mustafa8522d/boring-verifier.git .agents/skills/bor
 git clone https://github.com/Mustafa8522d/boring-verifier.git .claude/skills/boring-verifier
 ```
 
+**Hermes Agent** · Personal installation
+
+```sh
+git clone https://github.com/Mustafa8522d/boring-verifier.git ~/.hermes/skills/boring-verifier
+```
+
 | Agent | Project directory | Personal directory | Invoke |
 |---|---|---|---|
 | [Codex](https://developers.openai.com/codex/skills/) | `.agents/skills/` | `~/.agents/skills/` | `$boring-verifier` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/` | `~/.claude/skills/` | `/boring-verifier` |
+| [Google Antigravity](https://antigravity.google/docs/skills/) | `.agents/skills/` | `~/.gemini/config/skills/` | `/boring-verifier` |
+| [Hermes Agent](https://hermesagent.com/docs/user-guide/features/skills) | See personal install above | `~/.hermes/skills/` | `/boring-verifier` |
 
 If your Codex setup already loads `~/.codex/skills/boring-verifier/`, keep that copy. For other agents that support `SKILL.md`, use their skills directory and invocation syntax.
 
