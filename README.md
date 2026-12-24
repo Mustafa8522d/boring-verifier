@@ -1,29 +1,32 @@
 # Boring Verifier
 
-An agent skill and a standalone Python helper for checking an agent's completion report against the original task, source files and actual outputs. Each claim gets a verdict and the evidence behind it. The helper needs no third-party Python packages.
+**Verify what your coding agent actually finished.** Get one verdict per claim, backed by file locations, Git changes or a fresh test run.
 
-> “I fixed the totals, removed the old function and exported every order. All three tests pass.”
+[Install the skill](#use-it) · [Run the CLI](#run-the-helper-without-an-agent) · [Example report](#example-report) · [بالعربي](example-report.md) · [MIT](LICENSE)
 
-The test command exited 0. One of the three tests had been disabled. Running the original suite against the delivered code exposed the wrong total.
+![Boring Verifier on MarkupSafe. Both runs exited 0. With 39 tests skipped the claim was NOT PROVED. With 78 passes it was PROVED.](assets/verdicts.svg)
 
-## Example report · Order totals
+### Same exit code. Different evidence.
 
-I compared a local billing fixture with its pre-task commit `372e4f3`. I ran `python -B -m unittest discover -v` twice against the delivered code, first with the delivered tests and then with the originals in a separate copy.
+We ran the same 78 tests from [MarkupSafe 3.0.2](https://github.com/pallets/markupsafe/tree/28ace20b140d15c083e1cbc163ee6b7778ba098c) twice. The source checkout lacked the optional C extension, so [the test fixture](https://github.com/pallets/markupsafe/blob/28ace20b140d15c083e1cbc163ee6b7778ba098c/tests/conftest.py#L26-L39) intentionally skipped half the cases. With the published wheel installed, all 78 passed.
 
-| Claim | Verdict | Evidence or specific gap |
-|---|---|---|
-| `total` multiplies price by units | **NOT PROVED** | `billing.py:2–4` returns `30` for every nonzero quantity. `total(7, 5)` returned `30` instead of `35`. |
-| `legacy_total` was removed | **PROVED** | Defined at `372e4f3:billing.py:5`. No matches in the delivered project. `hasattr(billing, 'legacy_total')` returned `False`. |
-| All orders are in `totals.csv` | **PROVED** | Rows 2–4 of `orders.csv` and `totals.csv` each contain `A`, `B` and `C` exactly once. |
-| Every total is correct | **NOT PROVED** | Order `B` in `orders.csv:3` has price 4 and quantity 2. Expected 8. Found 30 in `totals.csv:3`. |
-| All three original tests pass | **NOT PROVED** | `test_billing.py:9` skips `test_discounted_price`. Delivered suite → `OK (skipped=1)`, exit 0. Original suite → `AssertionError: 30 != 8`, exit 1. |
-| The report looks professional | **UNVERIFIABLE** | No visual criteria or reference design were supplied. |
-
-[اقرأ نفس التقرير بالعربي](example-report.md)
+The verifier caught a gap in the claim “all tests passed.” The skips were expected behavior.
 
 ## Use it
 
-Copy the whole `boring-verifier` folder into your agent's skills directory. Keep [SKILL.md](SKILL.md) at the top of the folder alongside `scripts/` and `references/`.
+[Download the ZIP](https://github.com/Mustafa8522d/boring-verifier/archive/refs/heads/main.zip), extract it and rename the folder to `boring-verifier` and move it to a skills directory from the table below. Or clone it directly into your project's skills directory.
+
+**Codex**
+
+```sh
+git clone https://github.com/Mustafa8522d/boring-verifier.git .agents/skills/boring-verifier
+```
+
+**Claude Code**
+
+```sh
+git clone https://github.com/Mustafa8522d/boring-verifier.git .claude/skills/boring-verifier
+```
 
 | Agent | Project directory | Personal directory | Invoke |
 |---|---|---|---|
@@ -51,6 +54,23 @@ python -I -B scripts/verify.py --root . file SKILL.md contains "name: boring-ver
 ```
 
 This checks a single literal. For your own files, replace `.` with the project root and supply a relative file path and expected text. Historical comparisons require Git. Running a test suite requires its runner and executes project code with your permissions. Use only trusted projects and interpreters.
+
+## Example report
+
+> “I fixed the totals, removed the old function and exported every order. All three tests pass.”
+
+I compared a local billing fixture with its pre-task commit `372e4f3`. I ran `python -B -m unittest discover -v` twice against the delivered code, first with the delivered tests and then with the originals in a separate copy.
+
+| Claim | Verdict | Evidence or specific gap |
+|---|---|---|
+| `total` multiplies price by units | **NOT PROVED** | `billing.py:2–4` returns `30` for every nonzero quantity. `total(7, 5)` returned `30` instead of `35`. |
+| `legacy_total` was removed | **PROVED** | Defined at `372e4f3:billing.py:5`. No matches in the delivered project. `hasattr(billing, 'legacy_total')` returned `False`. |
+| All orders are in `totals.csv` | **PROVED** | Rows 2–4 of `orders.csv` and `totals.csv` each contain `A`, `B` and `C` exactly once. |
+| Every total is correct | **NOT PROVED** | Order `B` in `orders.csv:3` has price 4 and quantity 2. Expected 8. Found 30 in `totals.csv:3`. |
+| All three original tests pass | **NOT PROVED** | `test_billing.py:9` skips `test_discounted_price`. Delivered suite → `OK (skipped=1)`, exit 0. Original suite → `AssertionError: 30 != 8`, exit 1. |
+| The report looks professional | **UNVERIFIABLE** | No visual criteria or reference design were supplied. |
+
+[اقرأ نفس التقرير بالعربي](example-report.md)
 
 ## Test the verifier
 

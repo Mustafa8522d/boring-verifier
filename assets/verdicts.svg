@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 340" width="1080" height="340" role="img" aria-labelledby="title desc">
+<title id="title">Boring Verifier</title>
+<desc id="desc">Both pytest runs exited zero. With 39 skips, the claim that all 78 tests passed was not proved. With 78 passes, it was proved.</desc>
+<rect width="1080" height="340" rx="20" fill="#10191e"/>
+<g font-family="Arial,Helvetica,sans-serif" fill="#f5f7f6">
+<path d="M48 46h49v49H48z" stroke="#76efbc" fill="none" stroke-width="4"/>
+<path d="m59 70 10 10 19-22" fill="none" stroke="#76efbc" stroke-width="5"/>
+<text x="118" y="89" font-weight="700" font-size="54" letter-spacing="-2">Boring Verifier</text>
+<text x="1030" y="78" text-anchor="end" fill="#a9bcc3" font-size="20" letter-spacing="3">MARKUPSAFE  /  3.0.2</text>
+<text x="48" y="149" font-size="30">Claim: “All 78 tests passed.”</text>
+</g>
+<path d="M48 180H1032M48 250H1032" stroke="#32454c" stroke-width="2"/>
+<g font-family="Consolas,monospace" font-size="25" fill="#eff4f6">
+<g fill="#a9bcc3"><text x="48" y="224">exit 0</text><text x="48" y="295">exit 0</text></g>
+<text x="230" y="224">39 passed, 39 skipped</text>
+<text x="230" y="295">78 passed</text>
+<g text-anchor="end" font-weight="bold">
+<text x="1030" y="224" fill="#ffb375">NOT PROVED</text>
+<text x="1030" y="295" fill="#76efbc">PROVED</text>
+</g></g></svg>
