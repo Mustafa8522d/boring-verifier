@@ -15,11 +15,11 @@ Return one evidence-backed verdict per atomic claim. Use the user's language and
 
 ## 2. Collect fresh evidence
 
-For two reviewed, trusted Python unittest project snapshots, use `compare` as documented in [the command guide](references/checks.md). Inspect missing IDs, changed test bodies and previously failing tests that disappeared. A renamed test can look missing. Check the diff before claiming deletion. Never execute an unreviewed baseline.
+For two reviewed, trusted Python unittest snapshots, use `compare` as documented in [the command guide](references/checks.md). Check changed methods and class decorators, missing IDs and previously failing tests that disappeared. A rename can look like deletion. If a wrapper or generated test prevents comparison, verify the affected test independently or withhold proof. Never execute an unreviewed baseline.
 
 Use [the bundled checks](references/checks.md) for supported predicates. Invoke `scripts/verify.py` by absolute path from this skill, with the target as `--root`. Use direct tools of equivalent rigor for other formats, runners or environments. The helper checks narrow facts. Never promote a narrow result to a broader verdict.
 
-For Python tests select the trusted project interpreter with `--python` when it differs from the helper's interpreter. If `scan` exits 2 with JSON `status: partial`, keep its findings and inspect the relevant `unscanned` paths separately. Do not repeat the same scan unchanged.
+Both `tests` for Python and `compare` accept `--python`. For comparison, select one trusted interpreter for both runs. Each snapshot uses its own root and `src/` in isolated mode. If imports fail, inspect the environment before changing isolation. If `scan` exits 2 with JSON `status: partial`, keep its findings and inspect the relevant `unscanned` paths separately. Do not repeat the same scan unchanged.
 
 - **Changed or removed** — Compare against the agreed pre-task snapshot. Cover commits, staged and unstaged edits, new files, relevant ignored artifacts and deletions. Read the affected hunks and current lines. Check the named function, callers and old behavior where applicable. A matching string can be a comment or dead code. For absence, state the search domain and check all of it. Distinguish no matches from read errors.
 - **Behavior or bug fix** — Reproduce the original case with an independently derived expected result. Exercise the actual entry point, a distinguishing edge case and relevant regressions. For "fixed since X", show the failure at X and success now or equivalent trusted historical evidence. Use a separate scratch copy for the baseline. Never reset the user's tree.

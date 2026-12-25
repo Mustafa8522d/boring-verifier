@@ -30,7 +30,7 @@ Review both snapshots before running this command. It executes Python `unittest`
 python -I -B scripts/verify.py --root ./after compare --before ./before
 ```
 
-The JSON report shows missing, added and changed tests, even when the total count stays the same. Renames and intentional changes need review. [See what the comparison proves](references/checks.md#compare-two-unittest-snapshots).
+The JSON report shows missing, added and changed tests, even when the total count stays the same. It checks method bodies and class decorators. Renames and intentional changes need review. Each run searches its own project root and `src/`. Add `--python /path/to/venv/bin/python` to use the same virtual environment for both runs. [See what the comparison proves](references/checks.md#compare-two-unittest-snapshots).
 
 ### Same exit code. Different evidence.
 
@@ -42,7 +42,7 @@ The verifier caught a gap in the claim “all tests passed.” The skips were ex
 
 ## Use it
 
-[Download the ZIP](https://github.com/Mustafa8522d/boring-verifier/archive/refs/heads/main.zip), extract it and rename the folder to `boring-verifier` and move it to a skills directory from the table below. Or clone it directly into your project's skills directory.
+[Download the ZIP](https://github.com/Mustafa8522d/boring-verifier/archive/refs/heads/main.zip), extract it, rename the folder to `boring-verifier` and move it to a skills directory from the table below. Or clone it directly into your project's skills directory.
 
 **Codex and Google Antigravity** · One shared project installation
 

@@ -17,7 +17,7 @@ python -I -B "VERIFY" --root "ROOT" file src/cart.py removed "legacy_total" --ba
 
 Skip and test-selection rules run on recognized test and configuration paths, including `pyproject.toml`, `pytest.ini`, `conftest.py` and Jest configs. Inspect custom test locations and inline tests separately. Ordinary boolean, null and zero returns are omitted from the literal-return rule. Inspect those returns directly if suspicious. The Python handler check uses the syntax tree to find changed handlers containing only `pass` or `...`, including intervening comments. On unsupported syntax it falls back to a limited text check.
 
-`changed` compares file content, ignoring CRLF versus LF. A new file counts as a change. `introduced` requires zero prior matches and at least one now. `removed` requires a prior match and zero now. A missing current file fails this check. For whole-file deletion verify both the original Git entry and absence on disk separately.
+`changed` compares file content, ignoring CRLF versus LF. A new file counts as a change. `introduced` requires zero prior matches and at least one now. `removed` requires a prior match and zero now. Both `removed` and `changed` return **NOT PROVED** when the current file is missing. For whole-file deletion verify both the original Git entry and absence on disk separately.
 
 ## Current files
 
@@ -37,11 +37,24 @@ Use exact relative paths within the root. Text predicates use case-sensitive sin
 python -I -B /path/to/scripts/verify.py --root ./after compare --before ./before
 ```
 
-Use two distinct trusted project roots, each with its own source and tests. Both paths are relative to the calling directory. The helper executes both suites in order with the same Python interpreter, isolated mode and a 120-second timeout per run. This runs project code with your permissions. Use disposable copies for tests that write files.
+Use two distinct trusted project roots, each with its own source and tests. Relative snapshot paths start at the calling directory. Each suite runs with your permissions. Use disposable copies for tests that write files.
 
-The JSON lists missing and added test IDs, changed method bodies, and baseline failures missing from the new run. It includes counts, runner exits and stderr excerpts. Exit 0 requires every original test ID, unchanged method syntax trees and a fully passing current suite. New tests may be added. Exit 1 means insufficient evidence. Renames and legitimate test edits require review. Empty discovery, duplicate IDs, unavailable source or unreconciled subtests cannot prove the claim.
+Pass `--python` once to select a shared interpreter for both runs. An absolute path avoids ambiguity. A relative interpreter path starts at `--root` (the after snapshot). A missing interpreter fails without fallback.
 
-The check compares test methods, not shared helpers, fixtures, dependency versions or all discovery settings. Inspect these separately. A green result cannot establish that the implementation meets the original specification.
+```sh
+python -I -B scripts/verify.py --root ./after compare --before ./before --python .venv/bin/python
+python -I -B scripts/verify.py --root ./after compare --before ./before --python .venv/Scripts/python.exe
+```
+
+Each child prepends its own root and `src/`, when present, to the import path. Isolated mode ignores `PYTHONPATH` and user site packages by default. Use `--inherit-python-env` only for reviewed environments that require them. Check imported module locations in both snapshots, especially with editable installs. A shared dependency path can make both runs exercise the same code.
+
+`--timeout` defaults to 120 seconds per run. A timeout stops comparison and reports which run timed out, its output tails and the command arguments. An after timeout retains the completed before summary.
+
+The JSON lists missing and added test IDs, changed tests and baseline failures missing from the new run. It includes counts, runner exits and stderr excerpts. Multiple failing `subTest` cases count once against the parent test ID. A parent with a skipped subtest cannot count as a pass. Failure takes precedence over a skip.
+
+Exit 0 requires every baseline test ID, unchanged method and class decorator syntax trees and a fully passing current suite. New tests may be added. Exit 1 means insufficient evidence. Review renames and intentional edits. A wrapper with `functools.wraps` can be traced to the original declaration. Opaque wrappers, closures, mismatched declarations, empty discovery, duplicate IDs and unavailable source prevent proof.
+
+Inspect decorator implementations, shared helpers, fixture logic, subtest inputs, dependency versions and discovery settings separately. The comparison does not fingerprint these or establish that the implementation meets the original specification.
 
 ### Check one runner
 

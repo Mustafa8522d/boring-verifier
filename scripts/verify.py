@@ -48,6 +48,13 @@ def local(root, name):
         raise ValueError(f"Linked path requires separate inspection: {name}")
     if path.exists() and str(path.resolve()) != str(path):
         raise ValueError(f"Use exact file name casing: {path.resolve()}")
+    # On case-insensitive macOS volumes realpath can preserve the caller's spelling.
+    if sys.platform == "darwin" and path.exists():
+        parent = root
+        for part in rel.parts:
+            if part not in os.listdir(parent):
+                raise ValueError(f"Use exact file name casing: {name}")
+            parent /= part
     return path
 
 
@@ -94,7 +101,7 @@ def file_check(a):
         if path.samefile(other):
             raise ValueError("Both paths reference the same file")
         source = other.read_bytes()
-        return result(current == source, **facts, source=a.value,
+        return result(current == source, **facts, source=other.relative_to(a.root).as_posix(),
                       expected=digest(source), actual=digest(current))
     if a.predicate in ("introduced", "removed", "changed"):
         rev = revision(a.root, a.base)
@@ -133,15 +140,17 @@ RULES = {
     "suppressed error": r"\bcatch\b[^{]*\{\s*\}|"
                         r"\b(?:contextlib\.)?suppress\s*\(|\|\|\s*true\b|\.catch\(\s*\(\)\s*=>\s*\{\s*\}",
     "possible stand-in": r"\b(?:mock\w*|fake\w*|dummy\w*|stub\w*|sampleData|placeholder)\b",
-    "unfinished work": r"\b(?:TODO|FIXME|NotImplementedError)\b",
+    "unfinished work": r"\b(?-i:TODO|FIXME|NotImplementedError)\b",
 }
-ASSERT = re.compile(r"\b(?:assert\w*|expect|should|verify|require)\b", re.I)
+ASSERT = re.compile(r"\bassert(?:\s+(?=\S)|(?:[A-Z_]\w*)?\s*[.(])")
+TEST_ASSERT = re.compile(r"\b(?:assert\w*|expect|should|verify|require)\b", re.I)
 TEST_PATH = re.compile(r"(?i:(?:^|[/_. -])(?:__tests__|tests?|specs?)(?:[/_. -]|$))|(?:Test|Spec)\.\w+$")
 TEST_CONFIG = re.compile(
     r"pyproject\.toml|\.?pytest\.(?:ini|toml)|tox\.ini|setup\.cfg|conftest\.py|package\.json|"
     r"(?:jest|vitest|playwright|cypress|vite|karma|ava)\.config(?:\.[\w.-]+)?|\.mocharc(?:\.\w+)?", re.I)
 LITERAL_RETURN = re.compile(
-    r"""^\s*return\s+(?:[-+]?[1-9]\d*(?:\.\d+)?|'[^']+'|"[^"]+"|\[.+\]|\{.+\})\s*;?\s*(?:#.*|//.*)?$""")
+    r"""^\s*return\s+(?:[-+]?(?:[1-9]\d*(?:\.\d+)?|0?\.0*[1-9]\d*)"""
+    r"""|'[^']+'|"[^"]+"|\[.+\]|\{.+\})\s*;?\s*(?:#.*|//.*)?$""")
 
 
 def empty_handlers(source):
@@ -176,7 +185,9 @@ def signals(name, before, after):
     old = lines(before or b"")
     new = lines(after or b"")
     matcher = difflib.SequenceMatcher(None, old, new)
-    test_scope = TEST_PATH.search(name) or TEST_CONFIG.fullmatch(Path(name).name)
+    test_path = TEST_PATH.search(name)
+    test_scope = test_path or TEST_CONFIG.fullmatch(Path(name).name)
+    assertion = TEST_ASSERT if test_path else ASSERT
     rules = {**RULES, **TEST_RULES} if test_scope else RULES
     changed = set()
     deletions = set()
@@ -195,7 +206,7 @@ def signals(name, before, after):
         if tag == "delete":
             deletions.add(k)
         for pos in range(i, j):
-            if ASSERT.search(old[pos]):
+            if assertion.search(old[pos]):
                 flag("base", pos, "assertion removed or rewritten")
             if re.search(r"\b(?:def\s+test\w*|(?:test|it|describe)\s*\()", old[pos]):
                 flag("base", pos, "test definition removed or rewritten")
@@ -204,16 +215,22 @@ def signals(name, before, after):
             for label, pattern in rules.items():
                 if re.search(pattern, line, re.I):
                     flag("current", pos, label)
-            if ASSERT.search(line):
+            if assertion.search(line):
                 flag("current", pos, "assertion added or rewritten")
-            if LITERAL_RETURN.match(line):
+            if LITERAL_RETURN.match(line) and not re.search(r"\bfor\s+.+\s+in\s+.+[}\]]", line):
                 flag("current", pos, "literal return, check against another input")
-            # Either half of a multiline handler might have changed.
-            for start in (pos - 1, pos):
-                if start >= 0:
-                    pair = "\n".join(new[start:start + 2])
-                    if re.search(r"\bcatch\b[^{]*\{\s*\n\s*\}", pair):
-                        flag("current", start, "suppressed error")
+    if b"catch" in (after or b""):
+        for start, line in enumerate(new):
+            if not re.search(r"\bcatch\b[^{]*\{\s*(?://.*)?$", line):
+                continue
+            end = start + 1
+            while end < len(new) and (not new[end].strip() or new[end].lstrip().startswith("//")):
+                end += 1
+            if end < len(new) and new[end].lstrip().startswith("}") and (
+                not changed.isdisjoint(range(start, end + 1))
+                or not deletions.isdisjoint(range(start + 1, end + 1))
+            ):
+                flag("current", start, "suppressed error")
     if name.lower().endswith((".py", ".pyw", ".pyi")) and b"except" in (after or b""):
         for start, end in empty_handlers(new):
             if not changed.isdisjoint(range(start, end)) or not deletions.isdisjoint(range(start + 1, end + 1)):
@@ -266,7 +283,8 @@ def parse_summary(runner, stdout, stderr):
                                  summary)
             if match:
                 return int(match[1])
-    else:
+    elif runner == "node":
+        stdout = stdout.replace("\r\n", "\n")
         stats = {}
         for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo"):
             fields = re.findall(rf"(?m)^# {key} (\d+)$", stdout)
@@ -286,16 +304,20 @@ def excerpt(value):
     return (value or "")[-1800:]
 
 
+def python_executable(a):
+    if a.python is None:
+        return sys.executable
+    # Resolving bin/python symlinks can select the system interpreter.
+    interpreter = a.root / a.python
+    if not interpreter.is_file():
+        raise ValueError(f"Python interpreter not found: {interpreter}")
+    return str(interpreter)
+
+
 def tests(a):
-    python = sys.executable
-    if a.python is not None:
-        if a.runner == "node":
-            raise ValueError("--python is only valid for unittest and pytest")
-        # Preserve virtualenv symlinks. Resolving bin/python can select the system interpreter.
-        interpreter = a.root / a.python
-        if not interpreter.is_file():
-            raise ValueError(f"Python interpreter not found: {interpreter}")
-        python = str(interpreter)
+    if a.runner == "node" and a.python is not None:
+        raise ValueError("--python is only valid for Python runners")
+    python = python_executable(a)
     commands = {
         "unittest": [python, "-B", "-m", "unittest", "discover", "-v"],
         "pytest": [python, "-B", "-m", "pytest", "-ra", "--color=no", "-p", "no:cacheprovider"],
@@ -329,18 +351,33 @@ def compare(a):
     before = a.before.resolve(strict=True)
     if not before.is_dir() or before.samefile(a.root):
         raise ValueError("Use two distinct project directories")
-    cmd = [sys.executable, "-I", "-B", str(Path(__file__).with_name("compare.py").absolute())]
+    cmd = [python_executable(a)]
+    if not a.inherit_python_env:
+        cmd.append("-I")
+    cmd.extend(["-B", str(Path(__file__).with_name("compare.py").absolute())])
     facts = dict(predicate="All baseline unittest methods retained unchanged and all current tests passed",
                  argv=cmd)
     snapshots = []
     for label, folder in (("before", before), ("after", a.root)):
-        run = subprocess.run(cmd, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True,
-                             timeout=a.timeout, encoding="utf8", errors="replace")
-        records = [s[10:] for s in run.stdout.splitlines() if s.startswith("BV_RESULT ")]
-        info = dict(path=str(folder), exit=run.returncode, stderr_tail=excerpt(run.stderr))
+        info = dict(path=str(folder))
         facts[label] = info
+        try:
+            run = subprocess.run(cmd, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True,
+                                 timeout=a.timeout, encoding="utf8", errors="replace")
+        except subprocess.TimeoutExpired as exc:
+            info.update(exit=None, stdout_tail=excerpt(exc.stdout), stderr_tail=excerpt(exc.stderr))
+            return result(False, **facts, reason=f"{label} timeout after {a.timeout}s")
+        except OSError as exc:
+            return result(False, **facts, reason=f"{label} launch failed: {exc}")
+        records = [s[10:] for s in run.stdout.splitlines() if s.startswith("BV_RESULT ")]
+        info.update(exit=run.returncode, stderr_tail=excerpt(run.stderr))
         if len(records) != 1 or run.returncode not in (0, 1):
-            return result(False, **facts, reason=f"{label} inventory unavailable or ambiguous")
+            info["stdout_tail"] = excerpt(run.stdout)
+            reason = f"{label} inventory unavailable or ambiguous"
+            last = run.stderr.strip().splitlines()
+            if last and last[-1].startswith("ValueError: "):
+                reason += " — " + last[-1][12:][:240]
+            return result(False, **facts, reason=reason)
         data = json.loads(records[0])
         hashes = data["hashes"]
         if not hashes or run.returncode != int(not data["success"]):
@@ -371,6 +408,9 @@ def main():
     comparison = modes.add_parser("compare", help="execute two reviewed unittest trees and compare test IDs")
     comparison.add_argument("--before", type=Path, required=True, help="trusted pre-task directory")
     comparison.add_argument("--timeout", type=positive, default=120)
+    comparison.add_argument("--python", type=Path, help="trusted interpreter for both runs, relative to --root or absolute")
+    comparison.add_argument("--inherit-python-env", action="store_true",
+                            help="allow PYTHONPATH and user site packages in both trusted snapshots")
     check = modes.add_parser("file", help="verify one literal or byte comparison")
     check.add_argument("path")
     check.add_argument("predicate", choices=["contains", "absent", "introduced", "removed", "changed", "same"])
