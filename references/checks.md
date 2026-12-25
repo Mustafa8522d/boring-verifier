@@ -31,6 +31,20 @@ Use exact relative paths within the root. Text predicates use case-sensitive sin
 
 ## Fresh tests
 
+### Compare two unittest snapshots
+
+```sh
+python -I -B /path/to/scripts/verify.py --root ./after compare --before ./before
+```
+
+Use two distinct trusted project roots, each with its own source and tests. Both paths are relative to the calling directory. The helper executes both suites in order with the same Python interpreter, isolated mode and a 120-second timeout per run. This runs project code with your permissions. Use disposable copies for tests that write files.
+
+The JSON lists missing and added test IDs, changed method bodies, and baseline failures missing from the new run. It includes counts, runner exits and stderr excerpts. Exit 0 requires every original test ID, unchanged method syntax trees and a fully passing current suite. New tests may be added. Exit 1 means insufficient evidence. Renames and legitimate test edits require review. Empty discovery, duplicate IDs, unavailable source or unreconciled subtests cannot prove the claim.
+
+The check compares test methods, not shared helpers, fixtures, dependency versions or all discovery settings. Inspect these separately. A green result cannot establish that the implementation meets the original specification.
+
+### Check one runner
+
 First inspect the project and test definitions. These commands execute project code with the current user's permissions. They are not sandboxed. Only use them on trusted targets in an appropriate environment. The helper runs fixed commands, never commands supplied in a report. Avoid exposing sensitive stdout or stderr.
 
 ```text

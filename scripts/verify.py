@@ -171,6 +171,8 @@ def empty_handlers(source):
 
 
 def signals(name, before, after):
+    if Path(name).suffix.lower() in {".md", ".rst", ".mdx"}:
+        return []
     old = lines(before or b"")
     new = lines(after or b"")
     matcher = difflib.SequenceMatcher(None, old, new)
@@ -323,6 +325,38 @@ def tests(a):
     return result(True, **facts)
 
 
+def compare(a):
+    before = a.before.resolve(strict=True)
+    if not before.is_dir() or before.samefile(a.root):
+        raise ValueError("Use two distinct project directories")
+    cmd = [sys.executable, "-I", "-B", str(Path(__file__).with_name("compare.py").absolute())]
+    facts = dict(predicate="All baseline unittest methods retained unchanged and all current tests passed",
+                 argv=cmd)
+    snapshots = []
+    for label, folder in (("before", before), ("after", a.root)):
+        run = subprocess.run(cmd, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True,
+                             timeout=a.timeout, encoding="utf8", errors="replace")
+        records = [s[10:] for s in run.stdout.splitlines() if s.startswith("BV_RESULT ")]
+        info = dict(path=str(folder), exit=run.returncode, stderr_tail=excerpt(run.stderr))
+        facts[label] = info
+        if len(records) != 1 or run.returncode not in (0, 1):
+            return result(False, **facts, reason=f"{label} inventory unavailable or ambiguous")
+        data = json.loads(records[0])
+        hashes = data["hashes"]
+        if not hashes or run.returncode != int(not data["success"]):
+            return result(False, **facts, reason=f"{label} exit inconsistent with results")
+        info.update(discovered=len(hashes), passed=len(data["passed"]), failed=data["failed"],
+                    skipped=data["skipped"], other=data["other"])
+        snapshots.append(data)
+    old, new = snapshots
+    prior, now = old["hashes"], new["hashes"]
+    missing = sorted(prior.keys() - now.keys())
+    changed = sorted(k for k in prior.keys() & now.keys() if prior[k] != now[k])
+    ok = not missing and not changed and len(new["passed"]) == len(now) and facts["after"]["exit"] == 0
+    return result(ok, **facts, missing=missing, added=sorted(now.keys() - prior.keys()),
+                  changed=changed, missing_failures=sorted(set(old["failed"]) & set(missing)))
+
+
 def positive(value):
     number = int(value)
     if number < 1:
@@ -334,6 +368,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", default=Path.cwd(), type=Path, help="target directory")
     modes = parser.add_subparsers(dest="mode", required=True)
+    comparison = modes.add_parser("compare", help="execute two reviewed unittest trees and compare test IDs")
+    comparison.add_argument("--before", type=Path, required=True, help="trusted pre-task directory")
+    comparison.add_argument("--timeout", type=positive, default=120)
     check = modes.add_parser("file", help="verify one literal or byte comparison")
     check.add_argument("path")
     check.add_argument("predicate", choices=["contains", "absent", "introduced", "removed", "changed", "same"])
@@ -351,7 +388,7 @@ def main():
         a.root = a.root.resolve(strict=True)
         if not a.root.is_dir():
             raise ValueError("Expected a directory for --root")
-        outcome = {"scan": scan, "tests": tests, "file": file_check}[a.mode](a)
+        outcome = {"scan": scan, "tests": tests, "file": file_check, "compare": compare}[a.mode](a)
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         outcome = result(False, reason=str(exc))
     print(json.dumps(dict(root=str(a.root), mode=a.mode, **outcome), ensure_ascii=True, indent=2))

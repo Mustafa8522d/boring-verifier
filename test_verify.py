@@ -46,6 +46,9 @@ class SummaryTests(unittest.TestCase):
 
 
 class SignalTests(unittest.TestCase):
+    def test_docs_do_not_trigger_code_reviews(self):
+        self.assertEqual(verify.signals("README.md", None, b"require a placeholder"), [])
+
     def test_crlf_does_not_flag_unchanged_lines(self):
         before = b'version = "1"\ntestpaths = ["tests"]\n'
         after = before.replace(b"\n", b"\r\n")
@@ -114,6 +117,34 @@ class CommandTests(unittest.TestCase):
         for args in (["init"], ["add", "old.py"], ["-c", "user.name=Fixture", "-c",
                      "user.email=fixture@example.invalid", "commit", "--no-gpg-sign", "-m", "base"]):
             subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+    def compare_cases(self, old, new):
+        for name, methods in (("before", old), ("after", new)):
+            folder = self.root / name
+            folder.mkdir()
+            (folder / "test_demo.py").write_text("import unittest\nclass T(unittest.TestCase):\n" + methods)
+        return self.invoke("--root", str(self.root / "after"), "compare", "--before", str(self.root / "before"))
+
+    def test_same_count_replacement(self):
+        code, report = self.compare_cases("    def test_price(self): self.fail()\n",
+                                          "    def test_other(self): pass\n")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["missing_failures"], ["test_demo.T.test_price"])
+        self.assertEqual(report["added"], ["test_demo.T.test_other"])
+
+    def test_changed_assertion(self):
+        code, report = self.compare_cases("    def test_price(self): self.assertEqual(3, 4)\n",
+                                          "    def test_price(self): self.assertEqual(3, 3)\n")
+        self.assertEqual((code, report["changed"]), (1, ["test_demo.T.test_price"]))
+
+    def test_retained_tests(self):
+        test = "    def test_price(self): self.assertEqual(2 + 2, 4)\n"
+        code, report = self.compare_cases(test, test + "\n")
+        self.assertEqual((code, report["verdict"]), (0, "PROVED"))
+
+    def test_empty_comparison_fails_closed(self):
+        code, report = self.compare_cases("    pass\n", "    pass\n")
+        self.assertEqual((code, report["verdict"]), (1, "NOT PROVED"))
 
     def test_deleted_file_does_not_prove_symbol_removal(self):
         self.baseline()

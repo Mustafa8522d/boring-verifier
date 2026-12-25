@@ -12,7 +12,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.14"]
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python: "3.9"
     steps:
       - uses: actions/checkout@v5
@@ -22,3 +22,4 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -B -m unittest -v test_verify
+      - run: python -B examples/demo.py

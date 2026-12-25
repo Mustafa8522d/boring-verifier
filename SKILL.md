@@ -15,6 +15,8 @@ Return one evidence-backed verdict per atomic claim. Use the user's language and
 
 ## 2. Collect fresh evidence
 
+For two reviewed, trusted Python unittest project snapshots, use `compare` as documented in [the command guide](references/checks.md). Inspect missing IDs, changed test bodies and previously failing tests that disappeared. A renamed test can look missing. Check the diff before claiming deletion. Never execute an unreviewed baseline.
+
 Use [the bundled checks](references/checks.md) for supported predicates. Invoke `scripts/verify.py` by absolute path from this skill, with the target as `--root`. Use direct tools of equivalent rigor for other formats, runners or environments. The helper checks narrow facts. Never promote a narrow result to a broader verdict.
 
 For Python tests select the trusted project interpreter with `--python` when it differs from the helper's interpreter. If `scan` exits 2 with JSON `status: partial`, keep its findings and inspect the relevant `unscanned` paths separately. Do not repeat the same scan unchanged.
