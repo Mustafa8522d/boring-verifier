@@ -1,12 +1,40 @@
 # Boring Verifier
 
-**Verify what your coding agent actually finished.** Get one verdict per claim, backed by file locations, Git changes or a fresh test run.
+**Your agent says done. Prove it.**
+
+[![Tests](https://github.com/Mustafa8522d/boring-verifier/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mustafa8522d/boring-verifier/actions/workflows/tests.yml)
+![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-346580)
+[![MIT License](https://img.shields.io/badge/license-MIT-20765d)](LICENSE)
+
+Check each claim against files, Git changes and fresh test runs. Use it as an agent skill or a standalone Python CLI with no third-party packages.
 
 [Install the skill](#use-it) · [Run the CLI](#run-the-helper-without-an-agent) · [Example report](#example-report) · [بالعربي](example-report.md) · [MIT](LICENSE)
 
-![Boring Verifier on MarkupSafe. Both runs exited 0. With 39 tests skipped the claim was NOT PROVED. With 78 passes it was PROVED.](assets/verdicts.svg)
+![Demo comparing two unittest runs. The three failing tests disappeared. 117 passed both times. Verdict NOT PROVED.](assets/demo.gif)
+
+### Try it in 15 seconds
+
+From the repository root, run the [self-contained example](examples/demo.py).
+
+```sh
+python -B examples/demo.py
+```
+
+The demo creates two temporary projects. The second run exits 0 because the three failing tests disappeared. The verifier lists their IDs and returns **NOT PROVED**.
+
+### Compare your own project
+
+Review both snapshots before running this command. It executes Python `unittest` code from each directory with your permissions.
+
+```sh
+python -I -B scripts/verify.py --root ./after compare --before ./before
+```
+
+The JSON report shows missing, added and changed tests, even when the total count stays the same. Renames and intentional changes need review. [See what the comparison proves](references/checks.md#compare-two-unittest-snapshots).
 
 ### Same exit code. Different evidence.
+
+![Real MarkupSafe test results with and without the optional extension](assets/verdicts.svg)
 
 We ran the same 78 tests from [MarkupSafe 3.0.2](https://github.com/pallets/markupsafe/tree/28ace20b140d15c083e1cbc163ee6b7778ba098c) twice. The source checkout lacked the optional C extension, so [the test fixture](https://github.com/pallets/markupsafe/blob/28ace20b140d15c083e1cbc163ee6b7778ba098c/tests/conftest.py#L26-L39) intentionally skipped half the cases. With the published wheel installed, all 78 passed.
 
