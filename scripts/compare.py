@@ -22,10 +22,20 @@ def module_source(name):
     return ast.parse(inspect.getsource(sys.modules[name]))
 
 
+def assigned_names(body):
+    """Direct class or module assignments, excluding locals in method bodies."""
+    for item in body:
+        if isinstance(item, ast.Assign):
+            for target in item.targets:
+                yield ast.unparse(target)
+        elif isinstance(item, ast.AnnAssign) and item.value is not None:
+            yield ast.unparse(item.target)
+
+
 @lru_cache(maxsize=None)
 def class_source(cls):
     """Read decorators from the module, including on older Python versions."""
-    node = module_source(cls.__module__)
+    module = node = module_source(cls.__module__)
     for name in cls.__qualname__.split("."):
         matches = [item for item in node.body if isinstance(item, ast.ClassDef) and item.name == name]
         if len(matches) != 1:
@@ -35,35 +45,53 @@ def class_source(cls):
     for item in node.body:
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
             methods.setdefault(item.name, []).append(item)
-    return [ast.dump(expr) for expr in node.decorator_list], methods
+    prefix = cls.__qualname__ + "."
+    assignments = set(assigned_names(node.body))
+    assignments.update(target[len(prefix):] for target in assigned_names(module.body)
+                       if target.startswith(prefix))
+    return [ast.dump(expr) for expr in node.decorator_list], methods, assignments
 
 
 def fingerprint(case):
     name = case._testMethodName
     bound = getattr(case, name)
-    method = inspect.unwrap(getattr(bound, "__func__", bound))
+    raw = getattr(bound, "__func__", bound)
+    method = inspect.unwrap(raw)
     if not inspect.isfunction(method) or method.__closure__ or method.__name__ != name:
         raise ValueError(f"Cannot verify a closure or opaque wrapper: {case.id()}")
 
     decorators = []
     for cls in type(case).__mro__:
-        class_decorators, methods = class_source(cls)
+        class_decorators, methods, assignments = class_source(cls)
         decorators.append(class_decorators)
-        if name in vars(cls):
+        if raw is not method and name in assignments:
+            raise ValueError(f"Cannot verify post-definition wrapper: {case.id()}")
+        # Class decorators can install a wrapper for an inherited method.
+        # Locate the declaration that owns the unwrapped function.
+        if (name in methods and method.__module__ == cls.__module__
+                and method.__qualname__ == f"{cls.__qualname__}.{name}"):
+            declarations = methods[name]
             break
-    declarations = methods.get(name, [])
-    if (len(declarations) != 1 or method.__module__ != cls.__module__
-            or method.__qualname__ != f"{cls.__qualname__}.{name}"):
+    else:
         raise ValueError(f"Cannot match runtime method to source: {case.id()}")
-    normalized = json.dumps([decorators, ast.dump(declarations[0])])
+    if len(declarations) != 1:
+        raise ValueError(f"Ambiguous test declaration: {case.id()}")
+    declaration = declarations[0]
+    if raw is not method and not declaration.decorator_list and not any(decorators):
+        raise ValueError(f"Cannot verify undeclared wrapper: {case.id()}")
+    normalized = json.dumps([decorators, ast.dump(declaration)])
     return hashlib.sha256(normalized.encode()).hexdigest()
 
 
 def main():
     root = Path.cwd()
+    script_dir = Path(__file__).resolve().parent
+    if not sys.flags.isolated and sys.path and Path(sys.path[0]).resolve() == script_dir:
+        sys.path.pop(0)
     sys.path.insert(0, str(root))
-    if (root / "src").is_dir():
-        sys.path.insert(1, str(root / "src"))
+    src = root / "src"
+    if src.is_dir() and not (src / "__init__.py").exists():
+        sys.path.insert(1, str(src))
     loader = unittest.TestLoader()
     suite = loader.discover(".")
     if loader.errors:

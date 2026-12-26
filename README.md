@@ -30,7 +30,7 @@ Review both snapshots before running this command. It executes Python `unittest`
 python -I -B scripts/verify.py --root ./after compare --before ./before
 ```
 
-The JSON report shows missing, added and changed tests, even when the total count stays the same. It checks method bodies and class decorators. Renames and intentional changes need review. Each run searches its own project root and `src/`. Add `--python /path/to/venv/bin/python` to use the same virtual environment for both runs. [See what the comparison proves](references/checks.md#compare-two-unittest-snapshots).
+The JSON report shows missing, added and changed tests, even when the total count stays the same. It checks method bodies and class decorators. Renames and intentional changes need review. Each run searches its own project root and adds `src/` only if it has no `__init__.py`. Add `--python /path/to/venv/bin/python` to use the same virtual environment for both runs. [See what the comparison proves](references/checks.md#compare-two-unittest-snapshots).
 
 ### Same exit code. Different evidence.
 

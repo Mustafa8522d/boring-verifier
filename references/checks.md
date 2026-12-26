@@ -46,13 +46,17 @@ python -I -B scripts/verify.py --root ./after compare --before ./before --python
 python -I -B scripts/verify.py --root ./after compare --before ./before --python .venv/Scripts/python.exe
 ```
 
-Each child prepends its own root and `src/`, when present, to the import path. Isolated mode ignores `PYTHONPATH` and user site packages by default. Use `--inherit-python-env` only for reviewed environments that require them. Check imported module locations in both snapshots, especially with editable installs. A shared dependency path can make both runs exercise the same code.
+Each child searches its own root first. It adds `src/` as a second import root only when that directory lacks `__init__.py`. For example, in a `src` package, `src.logging` stays separate from top-level `logging`.
+
+Isolated mode ignores `PYTHONPATH` and user site packages by default. Use `--inherit-python-env` only for reviewed environments that require them. The runner removes the automatically prepended verifier script directory in this mode. Check imported module locations in both snapshots, especially with editable installs. A shared dependency path can make both runs exercise the same code.
 
 `--timeout` defaults to 120 seconds per run. A timeout stops comparison and reports which run timed out, its output tails and the command arguments. An after timeout retains the completed before summary.
 
 The JSON lists missing and added test IDs, changed tests and baseline failures missing from the new run. It includes counts, runner exits and stderr excerpts. Multiple failing `subTest` cases count once against the parent test ID. A parent with a skipped subtest cannot count as a pass. Failure takes precedence over a skip.
 
-Exit 0 requires every baseline test ID, unchanged method and class decorator syntax trees and a fully passing current suite. New tests may be added. Exit 1 means insufficient evidence. Review renames and intentional edits. A wrapper with `functools.wraps` can be traced to the original declaration. Opaque wrappers, closures, mismatched declarations, empty discovery, duplicate IDs and unavailable source prevent proof.
+Exit 0 requires every baseline test ID, unchanged method and class decorator syntax trees and a fully passing current suite. New tests may be added. Exit 1 means insufficient evidence. Review renames and intentional edits.
+
+The runner follows `functools.wraps` to the declaring class, including for inherited methods. It checks decorators along that inheritance path. An unexplained wrapper or direct reassignment of a wrapped test at class or module scope prevents proof. Opaque wrappers, closures, mismatched declarations, empty discovery, duplicate IDs and unavailable source also prevent proof. Inspect runtime patching separately, especially if a method already has decorators.
 
 Inspect decorator implementations, shared helpers, fixture logic, subtest inputs, dependency versions and discovery settings separately. The comparison does not fingerprint these or establish that the implementation meets the original specification.
 

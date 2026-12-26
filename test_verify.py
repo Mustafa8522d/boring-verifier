@@ -53,6 +53,14 @@ class SummaryTests(unittest.TestCase):
 
 
 class SignalTests(unittest.TestCase):
+    def test_rust_inline_assertions(self):
+        code = b"assert!(ok);\nassert_eq!(a, b);\nassert_ne!(i, j);\nassertion!(x);"
+        for side, old, new in (("current", None, code), ("base", code, b"")):
+            with self.subTest(side=side):
+                flags = verify.signals("src/lib.rs", old, new)
+                self.assertEqual([(f["side"], f["line"]) for f in flags],
+                                 [(side, 1), (side, 2), (side, 3)])
+
     def test_unfinished_markers_are_case_sensitive(self):
         self.assertEqual(verify.signals("app.py", None, b"def save(todo): return todo"), [])
         flags = verify.signals("app.py", None, b"# TODO\n# FIXME\nraise NotImplementedError")
@@ -158,6 +166,83 @@ class CommandTests(unittest.TestCase):
     def compare_cases(self, old, new, *options, env=None):
         header = "import unittest\nclass T(unittest.TestCase):\n"
         return self.compare_modules(header + old, header + new, *options, env=env)
+
+    def test_src_package_keeps_stdlib_imports(self):
+        for name in ("before", "after"):
+            src = self.root / name / "src"
+            src.mkdir(parents=True)
+            (src / "__init__.py").write_text("")
+            (src / "logging.py").write_text("LOCAL = 42\n")
+        test = """    def test_import(self):
+        from importlib.machinery import PathFinder
+        from src import logging as local
+        self.assertEqual(local.LOCAL, 42)
+        self.assertNotEqual(PathFinder.find_spec('logging').origin, local.__file__)
+"""
+        code, report = self.compare_cases(test, test)
+        self.assertEqual((code, report["verdict"]), (0, "PROVED"))
+
+    def test_inherited_pythonpath_precedes_verifier_scripts(self):
+        (self.root / "verify.py").write_text("FROM_PROJECT = True\n")
+        method = "    def test_import(self):\n        import verify\n        self.assertTrue(verify.FROM_PROJECT)\n"
+        env = {**os.environ, "PYTHONPATH": str(self.root)}
+        code, report = self.compare_cases(method, method, "--inherit-python-env", env=env)
+        self.assertEqual((code, report["verdict"]), (0, "PROVED"))
+
+    def test_post_definition_patch(self):
+        original = """import unittest
+from unittest.mock import patch
+def price(): return 99
+class T(unittest.TestCase):
+    def test_x(self): self.assertEqual(price(), 42)
+"""
+        for assignment in ('    test_x = patch("test_demo.price", new=lambda: 42)(test_x)',
+                           'T.test_x = patch("test_demo.price", new=lambda: 42)(T.test_x)'):
+            with self.subTest(assignment=assignment):
+                code, report = self.compare_modules(original, original + assignment + "\n")
+                self.assertEqual(report["before"]["failed"], ["test_demo.T.test_x"])
+                self.assertEqual((code, report["verdict"]), (1, "NOT PROVED"))
+                self.assertIn("wrapper", report["reason"])
+                self.assertTrue(report["reason"].isascii())
+
+    def test_patch_after_existing_decorator(self):
+        old = """import unittest
+from unittest.mock import patch
+def price(): return 99
+class T(unittest.TestCase):
+    @unittest.skipIf(False, "enabled")
+    def test_x(self): self.assertEqual(price(), 42)
+"""
+        new = old + 'T.test_x = patch("test_demo.price", new=lambda: 42)(T.test_x)\n'
+        code, report = self.compare_modules(old, new)
+        self.assertEqual(code, 1)
+        self.assertIn("post-definition wrapper", report["reason"])
+
+    def test_indirect_wrapper_without_decorator(self):
+        old = """import unittest
+from unittest.mock import patch
+def price(): return 99
+class T(unittest.TestCase):
+    def test_x(self): self.assertEqual(price(), 42)
+"""
+        new = old + 'setattr(T, "test_x", patch("test_demo.price", new=lambda: 42)(T.test_x))\n'
+        code, report = self.compare_modules(old, new)
+        self.assertEqual(code, 1)
+        self.assertIn("undeclared wrapper", report["reason"])
+
+    def test_inherited_class_patch(self):
+        test = """import unittest
+from unittest.mock import patch
+def price(): return 99
+class Base:
+    def test_x(self): self.assertEqual(price(), 42)
+@patch("test_demo.price", new=lambda: 42)
+class T(Base, unittest.TestCase): pass
+"""
+        code, report = self.compare_modules(test, test)
+        self.assertEqual((code, report["verdict"]), (0, "PROVED"))
+        code, report = self.compare_modules(test.replace("lambda: 42", "lambda: 99"), test)
+        self.assertEqual((code, report["changed"]), (1, ["test_demo.T.test_x"]))
 
     def test_non_wrapping_decorator(self):
         old = """import unittest

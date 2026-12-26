@@ -142,7 +142,7 @@ RULES = {
     "possible stand-in": r"\b(?:mock\w*|fake\w*|dummy\w*|stub\w*|sampleData|placeholder)\b",
     "unfinished work": r"\b(?-i:TODO|FIXME|NotImplementedError)\b",
 }
-ASSERT = re.compile(r"\bassert(?:\s+(?=\S)|(?:[A-Z_]\w*)?\s*[.(])")
+ASSERT = re.compile(r"\bassert(?:\s+(?=\S)|(?:[A-Z_]\w*)?\s*[.(!])")
 TEST_ASSERT = re.compile(r"\b(?:assert\w*|expect|should|verify|require)\b", re.I)
 TEST_PATH = re.compile(r"(?i:(?:^|[/_. -])(?:__tests__|tests?|specs?)(?:[/_. -]|$))|(?:Test|Spec)\.\w+$")
 TEST_CONFIG = re.compile(
@@ -376,7 +376,7 @@ def compare(a):
             reason = f"{label} inventory unavailable or ambiguous"
             last = run.stderr.strip().splitlines()
             if last and last[-1].startswith("ValueError: "):
-                reason += " — " + last[-1][12:][:240]
+                reason += ": " + last[-1][12:][:240]
             return result(False, **facts, reason=reason)
         data = json.loads(records[0])
         hashes = data["hashes"]
