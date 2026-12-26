@@ -62,6 +62,8 @@ def fingerprint(case):
 
     decorators = []
     for cls in type(case).__mro__:
+        if cls is object:
+            continue
         class_decorators, methods, assignments = class_source(cls)
         decorators.append(class_decorators)
         if raw is not method and name in assignments:

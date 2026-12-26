@@ -302,6 +302,18 @@ T.test_one = make(99)
         code, report = self.compare_cases(test, test)
         self.assertEqual((code, report["verdict"]), (1, "NOT PROVED"))
 
+    def test_foreign_method_reports_source_mismatch(self):
+        source = """import unittest
+class Other:
+    def test_x(self): pass
+class T(unittest.TestCase):
+    test_x = Other.test_x
+"""
+        code, report = self.compare_modules(source, source)
+        self.assertEqual((code, report["verdict"]), (1, "NOT PROVED"))
+        self.assertIn("Cannot match runtime method to source: test_demo.T.test_x", report["reason"])
+        self.assertNotIn("TypeError", report["before"]["stderr_tail"])
+
     def test_skipped_subtest_is_not_a_pass(self):
         test = "    def test_x(self):\n        with self.subTest(x=3): self.skipTest('later')\n"
         code, report = self.compare_cases(test, test)
